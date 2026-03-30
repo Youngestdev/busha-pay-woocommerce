@@ -127,7 +127,7 @@ class Busha_API_Handler {
 	 * @return array
 	 */
 	public static function create_payment_request( $payload ) {
-		return self::send_request( 'v1/payments', $payload, 'POST' );
+		return self::send_request( 'v1/payments/requests', $payload, 'POST' );
 	}
 
 	/**
@@ -137,7 +137,7 @@ class Busha_API_Handler {
 	 * @return array
 	 */
 	public static function retrieve_payment_request( $payment_request_id ) {
-		return self::send_request( 'v1/payments/' . rawurlencode( $payment_request_id ) );
+		return self::send_request( 'v1/payments/requests/' . rawurlencode( $payment_request_id ) );
 	}
 
 	/**

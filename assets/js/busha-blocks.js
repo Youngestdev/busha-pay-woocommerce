@@ -59,15 +59,15 @@
 						};
 					}
 
-					return {
-						type: emitResponse.responseTypes.SUCCESS,
-						meta: {
-							paymentMethodData: {
-								busha_payment_option: selectedOption
+						return {
+							type: emitResponse.responseTypes.SUCCESS,
+							meta: {
+								paymentMethodData: {
+									busha_payment_option: selectedOption
+								}
 							}
-						}
-					};
-				} );
+						};
+					} );
 
 				return function() {
 					if ( typeof unsubscribe === 'function' ) {

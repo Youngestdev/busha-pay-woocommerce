@@ -36,6 +36,11 @@ The plugin uses the current Busha payment-request endpoints:
 - Sandbox: `https://api.sandbox.busha.so`
 - Live: `https://api.busha.io`
 
+Create and retrieve payment requests through:
+
+- `POST /v1/payments/requests`
+- `GET /v1/payments/requests/{id}`
+
 ### Webhook URL
 
 Register this WooCommerce webhook URL in Busha:

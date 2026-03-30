@@ -759,6 +759,10 @@ class WC_Gateway_Busha extends WC_Payment_Gateway {
 			$quote_currency = $order->get_currency();
 		}
 
+		if ( $this->is_empty_expiry_value( $expires_at ) && ! empty( $pay_in['expires_at'] ) ) {
+			$expires_at = (string) $pay_in['expires_at'];
+		}
+
 		$order->update_meta_data( self::META_PAYMENT_REQUEST_ID, sanitize_text_field( $payment_request_id ) );
 		$order->update_meta_data( self::META_REFERENCE, sanitize_text_field( $reference ) );
 		$order->update_meta_data( self::META_STATUS, strtolower( sanitize_text_field( $status ) ) );
@@ -1008,5 +1012,28 @@ class WC_Gateway_Busha extends WC_Payment_Gateway {
 		}
 
 		return date_i18n( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), $timestamp );
+	}
+
+	/**
+	 * Detect placeholder or missing expiry values from Busha.
+	 *
+	 * @param string $expires_at Expiry timestamp from Busha.
+	 * @return bool
+	 */
+	protected function is_empty_expiry_value( $expires_at ) {
+		$expires_at = trim( (string) $expires_at );
+
+		if ( '' === $expires_at ) {
+			return true;
+		}
+
+		return in_array(
+			$expires_at,
+			array(
+				'0001-01-01T00:00:00Z',
+				'0001-01-01T00:00:00.000Z',
+			),
+			true
+		);
 	}
 }

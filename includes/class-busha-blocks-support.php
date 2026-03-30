@@ -31,6 +31,8 @@ class Busha_Blocks_Support extends AbstractPaymentMethodType {
 	public function initialize() {
 		$this->settings = get_option( 'woocommerce_busha_settings', array() );
 		$this->gateway  = new WC_Gateway_Busha();
+
+		add_action( 'woocommerce_rest_checkout_process_payment_with_context', array( $this, 'bridge_payment_method_data' ), 5, 2 );
 	}
 
 	/**
@@ -84,5 +86,23 @@ class Busha_Blocks_Support extends AbstractPaymentMethodType {
 				)
 			),
 		);
+	}
+
+	/**
+	 * Make the selected Busha option available to the legacy process_payment flow.
+	 *
+	 * @param object $context Payment context object from Woo Blocks.
+	 * @param object $result  Payment result object.
+	 */
+	public function bridge_payment_method_data( $context, $result ) {
+		if ( empty( $context->payment_method ) || $this->name !== $context->payment_method ) {
+			return;
+		}
+
+		if ( empty( $context->payment_data ) || empty( $context->payment_data['busha_payment_option'] ) ) {
+			return;
+		}
+
+		$_POST['busha_payment_option'] = sanitize_text_field( (string) $context->payment_data['busha_payment_option'] );
 	}
 }
