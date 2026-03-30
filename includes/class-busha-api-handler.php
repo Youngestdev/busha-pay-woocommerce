@@ -5,150 +5,174 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Sends API requests to Busha Pay.
+ * Sends API requests to Busha.
  */
 class Busha_API_Handler {
 
+	/** @var callable|null */
 	public static $log;
-	public static function log( $message, $level = 'info' ) {
-		return call_user_func( self::$log, $message, $level );
-	}
 
-	public static $api_url;
-	public static $api_version = '2019-06-30';
-	public static $api_key;
+	/** @var string */
+	public static $api_url = '';
+
+	/** @var string */
+	public static $public_key = '';
 
 	/**
-	 * Get the response from an API request.
-	 * @param  string $endpoint
-	 * @param  array  $params
-	 * @param  string $method
+	 * Log a message through the gateway logger when available.
+	 *
+	 * @param string $message Log message.
+	 * @param string $level   Optional log level.
+	 */
+	public static function log( $message, $level = 'info' ) {
+		if ( is_callable( self::$log ) ) {
+			call_user_func( self::$log, $message, $level );
+		}
+	}
+
+	/**
+	 * Set the current Busha API credentials.
+	 *
+	 * @param string $api_url    Base API URL.
+	 * @param string $public_key Busha public key.
+	 */
+	public static function set_credentials( $api_url, $public_key ) {
+		self::$api_url    = untrailingslashit( trim( (string) $api_url ) );
+		self::$public_key = trim( (string) $public_key );
+	}
+
+	/**
+	 * Send a request to Busha.
+	 *
+	 * @param string $endpoint API endpoint without the base URL.
+	 * @param array  $params   Request parameters.
+	 * @param string $method   HTTP method.
 	 * @return array
 	 */
 	public static function send_request( $endpoint, $params = array(), $method = 'GET' ) {
-		self::log( 'Busha Pay Request Args for ' . $endpoint . ': ' . print_r( $params, true ) );
+		$method   = strtoupper( $method );
+		$endpoint = ltrim( (string) $endpoint, '/' );
+		$url      = trailingslashit( self::$api_url ) . $endpoint;
+
 		$args = array(
 			'method'  => $method,
+			'timeout' => 45,
 			'headers' => array(
-				'X-BP-Api-Key' => self::$api_key,
-				'X-BP-Version' => self::$api_version,
-				'Content-Type' => 'application/json'
+				'X-BU-PUBLIC-KEY' => self::$public_key,
+				'Accept'          => 'application/json',
+				'Content-Type'    => 'application/json',
+			),
+		);
+
+		if ( in_array( $method, array( 'POST', 'PUT', 'PATCH' ), true ) ) {
+			$args['body'] = wp_json_encode( $params );
+		} elseif ( ! empty( $params ) ) {
+			$url = add_query_arg( $params, $url );
+		}
+
+		self::log(
+			sprintf(
+				'Busha request: %1$s %2$s | payload: %3$s',
+				$method,
+				$url,
+				wp_json_encode( $params )
 			)
 		);
 
-		$url = self::$api_url . $endpoint;
-
-		if ( in_array( $method, array( 'POST', 'PUT' ) ) ) {
-			$args['body'] = json_encode( $params );
-		} else {
-			$url = add_query_arg( $params, $url );
-		}
 		$response = wp_remote_request( esc_url_raw( $url ), $args );
 
 		if ( is_wp_error( $response ) ) {
-			self::log( 'WP response error: ' . $response->get_error_message() );
-			return array( false, $response->get_error_message() );
-		} else {
-			$result = json_decode( $response['body'], true );
-			if ( ! empty( $result['warnings'] ) ) {
-				foreach ( $result['warnings'] as $warning ) {
-					self::log( 'API Warning: ' . $warning );
-				}
-			}
+			$message = $response->get_error_message();
+			self::log( 'Busha request failed: ' . $message, 'error' );
 
-			$code = $response['response']['code'];
-
-			if ( in_array( $code, array( 200, 201 ), true ) ) {
-				return array( true, $result );
-			} else {
-				$e      = empty( $result['error']['message'] ) ? '' : $result['error']['message'];
-				$errors = array(
-					400 => 'Error response from API: ' . $e,
-					401 => 'Authentication error, please check your API key.',
-					429 => 'Busha Pay API rate limit exceeded.',
-				);
-
-				if ( array_key_exists( $code, $errors ) ) {
-					$msg = $errors[ $code ];
-				} else {
-					$msg = 'Unknown response from API: ' . $code;
-				}
-				self::log( $msg );
-
-				return array( false, $code );
-			}
+			return array(
+				false,
+				array(
+					'code'    => 'wp_error',
+					'message' => $message,
+				),
+			);
 		}
+
+		$code = (int) wp_remote_retrieve_response_code( $response );
+		$body = wp_remote_retrieve_body( $response );
+		$data = json_decode( $body, true );
+
+		self::log(
+			sprintf(
+				'Busha response: %1$s | body: %2$s',
+				$code,
+				$body
+			)
+		);
+
+		if ( in_array( $code, array( 200, 201 ), true ) ) {
+			return array( true, is_array( $data ) ? $data : array() );
+		}
+
+		return array(
+			false,
+			array(
+				'code'    => $code,
+				'message' => self::extract_error_message( $data, $code ),
+				'body'    => is_array( $data ) ? $data : array(),
+			),
+		);
 	}
 
 	/**
-	 * Check if authentication is successful.
-	 * @return bool|string
-	 */
-	public static function check_auth() {
-		$result = self::send_request( 'checkouts', array( 'limit' => 0 ) );
-
-		if ( ! $result[0] ) {
-			return 401 === $result[1] ? false : 'error';
-		}
-
-		return true;
-	}
-
-	/**
-	 * Create a new charge request.
-	 * @param  int    $amount
-	 * @param  string $currency
-	 * @param  array  $metadata
-	 * @param  string $redirect
-	 * @param  string $name
-	 * @param  string $desc
-	 * @param  string $cancel
+	 * Create a payment request.
+	 *
+	 * @param array $payload Payment request payload.
 	 * @return array
 	 */
-	public static function create_charge( $amount = null, $currency = null, $metadata = null,
-										$redirect = null, $name = null, $desc = null,
-										$cancel = null ) {
-		$args = array(
-			'name'        => is_null( $name ) ? get_bloginfo( 'name' ) : $name,
-			'description' => is_null( $desc ) ? get_bloginfo( 'description' ) : $desc,
-		);
-		$args['name'] = sanitize_text_field( $args['name'] );
-		$args['description'] = sanitize_text_field( $args['description'] );
+	public static function create_payment_request( $payload ) {
+		return self::send_request( 'v1/payments', $payload, 'POST' );
+	}
 
-		if ( is_null( $amount ) ) {
-			$args['pricing_type'] = 'no_price';
-		} elseif ( is_null( $currency ) ) {
-			self::log( 'Error: if amount is given, currency must be given (in create_charge()).', 'error' );
-			return array( false, 'Missing currency.' );
-		} else {
-			$args['pricing_type'] = 'fixed_price';
-			$args['local_price']  = array(
-				'amount'   => $amount,
-				'currency' => $currency,
-			);
+	/**
+	 * Retrieve a payment request by ID.
+	 *
+	 * @param string $payment_request_id Busha payment request ID.
+	 * @return array
+	 */
+	public static function retrieve_payment_request( $payment_request_id ) {
+		return self::send_request( 'v1/payments/' . rawurlencode( $payment_request_id ) );
+	}
+
+	/**
+	 * Extract a usable error message from the API response.
+	 *
+	 * @param mixed $data Response body.
+	 * @param int   $code HTTP status code.
+	 * @return string
+	 */
+	protected static function extract_error_message( $data, $code ) {
+		if ( is_array( $data ) ) {
+			if ( ! empty( $data['error']['message'] ) ) {
+				return (string) $data['error']['message'];
+			}
+
+			if ( ! empty( $data['message'] ) ) {
+				return (string) $data['message'];
+			}
 		}
 
-		if ( ! is_null( $metadata ) ) {
-			$args['metadata'] = $metadata;
+		switch ( (int) $code ) {
+			case 400:
+				return __( 'Busha rejected the request. Please review the payment configuration and try again.', 'busha-pay-woocommerce' );
+			case 401:
+				return __( 'Busha authentication failed. Check your public API key.', 'busha-pay-woocommerce' );
+			case 404:
+				return __( 'The requested Busha payment could not be found.', 'busha-pay-woocommerce' );
+			case 429:
+				return __( 'Busha rate limits were exceeded. Please retry shortly.', 'busha-pay-woocommerce' );
+			default:
+				return sprintf(
+					/* translators: %d HTTP status code returned by Busha. */
+					__( 'Busha returned an unexpected response (%d).', 'busha-pay-woocommerce' ),
+					(int) $code
+				);
 		}
-		if ( ! is_null( $redirect ) ) {
-			$args['redirect_url'] = $redirect;
-		}
-		if ( ! is_null( $cancel ) ) {
-			$args['cancel_url'] = $cancel;
-		}
-
-		$result = self::send_request( 'charges', $args, 'POST' );
-
-		// Cache last-known available payment methods.
-		if ( ! empty( $result[1]['data']['addresses'] ) ) {
-			update_option(
-				'busha_payment_methods',
-				array_keys( $result[1]['data']['addresses'] ),
-				false
-			);
-		}
-
-		return $result;
 	}
 }
