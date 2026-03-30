@@ -1,100 +1,79 @@
 # Busha Pay for WooCommerce
 
-A WooCommerce payment gateway that allows your customers to pay with cryptocurrency via Busha Pay
+Busha Pay for WooCommerce lets your store create Busha payment requests directly from checkout and show the payment instructions on the WooCommerce order-received page.
+
+## What Changed In 2.0.0
+
+- Replaced the legacy Busha Pay `charges` flow with the current payment-request flow from `docs.busha.io`.
+- Added sandbox/live public key settings.
+- Added webhook-based payment confirmation with API retrieval fallback.
+- Added configurable customer-selectable payment options.
+- Added Cart and Checkout Blocks compatibility.
 
 ## Installation
 
-### From WordPress.org
+1. Copy the plugin into your `/wp-content/plugins/` directory.
+2. Activate the plugin in `Plugins`.
+3. Go to `WooCommerce > Settings > Payments > Busha`.
 
-This plugin is available on the [WordPress.org plugin repository], and can be installed either directly from there or from the admin dashboard within your website.
+## Configuration
 
-#### Within your WordPress dashboard
-1. Visit `Plugins > Add New`
-2. Search for `Busha Pay`
-3. Activate Busha Pay from your Plugins page.
+### Sandbox Mode
 
-#### From WordPress.org plugin repository
-1. Download Busha Pay from <https://wordpress.org/plugins/busha-pay/>
-2. Upload to your `/wp-content/plugins/` directory, using your favorite method (ftp, sftp, scp, etc…)
-3. Activate Busha Pay from your Plugins page.
+Enable `Sandbox mode` if you want the plugin to use Busha sandbox credentials.
 
-### From this repository
+### API Keys
 
-Within the Github repository, click the Clone or Download button and Download a zip file of the repository, or clone it directly via command line.
+Provide:
 
-Within your WordPress administration panel, go to Plugins > Add New and click the Upload Plugin button on the top of the page.
+- `Sandbox Public API Key`
+- `Sandbox Webhook Secret`
+- `Live Public API Key`
+- `Live Webhook Secret`
 
-Alternatively, you can move the zip file into the `wp-content/plugins` folder of your website and unzip.
+The plugin uses the current Busha payment-request endpoints:
 
-You will then need to go to your WordPress administration Plugins page, and activate the plugin.
+- Sandbox: `https://api.sandbox.busha.so`
+- Live: `https://api.busha.io`
 
-## Configuring Busha Pay
+### Webhook URL
 
-You will need to set up an account on [Busha Pay].
+Register this WooCommerce webhook URL in Busha:
 
-Within the WordPress administration area, go to the WooCommerce > Settings > Payments page and you will see Busha in the table of payment gateways.
+`https://your-store.example/?wc-api=WC_Gateway_Busha`
 
-Clicking the Manage button on the right hand side will take you into the settings page, where you can configure the plugin for your store.
+### Payment Options
 
-**Note: If you are running version of WooCommerce older than 3.4.x your Busha Pay tab will be underneath the WooCommerce > Settings > Checkout tab**
+Configure one option per line using this format:
 
-## Settings
+`Label|Source Currency|Network|Target Currency`
 
-### Enable / Disable
+Example:
 
-Turn the Busha Pay payment method on / off for visitors at checkout.
+```text
+USDT (TRON)|USDT|TRX|USDT
+USDC (Ethereum)|USDC|ETH|USDC
+BTC|BTC|BTC|BTC
+```
 
-### Title
+Customers will choose from these options at checkout.
 
-Title of the payment method on the checkout page
+## Checkout Flow
 
-### Description
+1. The customer selects a Busha payment option.
+2. The plugin creates a Busha payment request for the WooCommerce order total.
+3. The customer is redirected to the WooCommerce order-received page.
+4. The page shows the Busha amount, network, payment address, status, and expiry.
+5. Busha confirms the payment through webhooks, with API retrieval as a fallback.
 
-Description of the payment method on the checkout page
+## Status Handling
 
-### API Key
+- `pending` and `processing` keep the order `on-hold`
+- `completed` marks the order paid
+- `expired` and `cancelled` cancel the order
+- `failed` marks the order failed
 
-Your Busha Pay API key. Available within the [Busha Pay settings page].
+## Notes
 
-Using an API key allows your website to periodically check Busha Pay for payment confirmation.
-
-### Webhook Shared Secret
-
-Your webhook shared secret. Available within the [Busha Pay settings page].
-
-Using webhooks allows Busha Pay to send payment confirmation messages to the website. To fill this out:
-
-1. In your Busha Pay settings page, scroll to the 'Webhook subscriptions' section
-2. Click 'Add an endpoint' and paste the URL from within your settings page.
-3. Click "Show shared secret" and paste into the box within your settings page.
-
-### Debug log
-
-Whether or not to store debug logs.
-
-If this is checked, these are saved within your `wp-content/uploads/wc-logs/` folder in a .log file prefixed with `busha-`
-
-## Prerequisites
-
-To use this plugin with your WooCommerce store you will need:
-
-* [WordPress] (tested up to 4.9.7)
-* [WooCommerce] (tested up to 3.4.3)
-
-
-## License
-
-This project is licensed under the Apache 2.0 License
-
-## Changelog
-
-## 1.0.0 ##
-* Busha Pay
-
-[//]: # (Comments for storing reference material in. Stripped out when processing the markdown)
-
-[Busha Pay]: <https://pay.busha.co/>
-[Busha Pay settings page]: <https://dashboard.pay.busha.co/dashboard/settings/>
-[WooCommerce]: <https://woocommerce.com/>
-[WordPress]: <https://wordpress.org/>
-[WordPress.org plugin repository]: <https://wordpress.org/plugins/busha-pay/>
+- Legacy `_busha_charge_id` order metadata is still displayed for old orders.
+- End-to-end validation requires working Busha sandbox credentials and webhook delivery to your WooCommerce store.
